@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FileBatch Converter - Frontend</title>
+<link rel="stylesheet" href="style.css">
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdfjs-dist/3.8.162/pdf.min.js"></script>
+
+</head>
+<body>
+<div class="container">
+    <h1>FileBatch Converter</h1>
+    <p>Converta arquivos direto no navegador:</p>
+    <ul>
+        <li>Excel → CSV</li>
+        <li>PDF → TXT</li>
+        <li>Imagem (.jpg/.png) → PDF</li>
+    </ul>
+    <input type="file" id="fileInput" multiple>
+    <button onclick="convertFiles()">Converter</button>
+</div>
+
+<script>
+async function convertFiles() {
+    const files = document.getElementById('fileInput').files;
+    for (let file of files) {
+        const ext = file.name.split('.').pop().toLowerCase();
+
+        if (ext === 'xlsx' || ext === 'xls') {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const data = new Uint8Array(e.target.result);
+                const workbook = XLSX.read(data, {type:'array'});
+                const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+                const csv = XLSX.utils.sheet_to_csv(firstSheet);
+                downloadFile(csv, file.name.replace(/\..+$/, '.csv'), 'text/csv');
+            };
+            reader.readAsArrayBuffer(file);
+
+        } else if (ext === 'pdf') {
+            const arrayBuffer = await file.arrayBuffer();
+            const pdf = await pdfjsLib.getDocument(arrayBuffer).promise;
+            let text = '';
+            for (let i = 1; i <= pdf.numPages; i++) {
+                const page = await pdf.getPage(i);
+                const content = await page.getTextContent();
+                text += content.items.map(item => item.str).join(' ') + '\n\n';
+            }
+            downloadFile(text, file.name.replace(/\..+$/, '.txt'), 'text/plain');
+
+        } else if (ext === 'jpg' || ext === 'jpeg' || ext === 'png') {
+            const imgReader = new FileReader();
+            imgReader.onload = function(e){
+                const imgData = e.target.result;
+                const { jsPDF } = window.jspdf;
+                const doc = new jsPDF();
+                const image = new Image();
+                image.src = imgData;
+                image.onload = function(){
+                    doc.addImage(image, 'JPEG', 10, 10, 180, 0);
+                    doc.save(file.name.replace(/\..+$/, '.pdf'));
+                }
+            }
+            imgReader.readAsDataURL(file);
+
+        } else {
+            alert("Formato não suportado: " + file.name);
+        }
+    }
+}
+
+function downloadFile(content, filename, type){
+    const blob = new Blob([content], {type});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    a.click();
+}
+</script>
+</body>
+</html>
